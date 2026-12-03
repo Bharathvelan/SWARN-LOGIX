@@ -20,6 +20,8 @@ export default function App() {
     connectionState,
     errorMsg,
     actionBusy,
+    apiBase,
+    updateBackendUrl,
     startSimulation,
     pauseSimulation,
     resetSimulation,
@@ -30,6 +32,7 @@ export default function App() {
   } = useSwarmTelemetry();
 
   const [activeView, setActiveView] = useState<WorkspaceView>("COMMAND");
+  const [backendInput, setBackendInput] = useState<string>(apiBase);
 
   if (!snapshot) {
     return (
@@ -40,10 +43,44 @@ export default function App() {
           Establishing WebSocket telemetry link ({connectionState})...
         </p>
         {errorMsg && (
-          <div className="mt-4 rounded-md border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
-            {errorMsg} — Ensure FastAPI backend is running on port 8000.
+          <div className="mt-4 max-w-md rounded-md border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
+            {errorMsg}
           </div>
         )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateBackendUrl(backendInput);
+          }}
+          className="mt-5 flex w-full max-w-md flex-col gap-2 rounded-lg border border-slate-800 bg-[#0b1220] p-4 text-left"
+        >
+          <label
+            htmlFor="backend-url-input"
+            className="text-[11px] font-semibold uppercase tracking-wider text-slate-300"
+          >
+            FastAPI Telemetry Backend URL
+          </label>
+          <p className="text-[11px] text-slate-400">
+            Leave empty for local Vite proxy, or enter your deployed FastAPI HTTPS URL (e.g.
+            Render / Railway / Cloudflare tunnel).
+          </p>
+          <div className="mt-1 flex gap-2">
+            <input
+              id="backend-url-input"
+              type="url"
+              placeholder="https://swarm-logix-backend.onrender.com"
+              value={backendInput}
+              onChange={(e) => setBackendInput(e.target.value)}
+              className="flex-1 rounded-md border border-slate-700 bg-[#060a13] px-3 py-1.5 font-mono text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+            >
+              Connect
+            </button>
+          </div>
+        </form>
       </div>
     );
   }

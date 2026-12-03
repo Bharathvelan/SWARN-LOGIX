@@ -132,6 +132,21 @@ cd backend
 
 ---
 
+## Deploying to Vercel + Render
+
+Because SWARM-LOGIX runs a stateful asynchronous Python WebSocket simulation loop, deploy the backend and frontend as two linked services:
+
+1. **Backend (Render / Railway / Docker)**:
+   - Use the included [`render.yaml`](render.yaml) or [`backend/Dockerfile`](backend/Dockerfile) to deploy `backend/` as a persistent Python Web Service (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
+2. **Frontend (Vercel)**:
+   - Import this repository in Vercel (`vercel.json` at the repo root automatically builds `frontend/` into `frontend/dist`).
+   - Add environment variables in Vercel Project Settings:
+     - `VITE_API_BASE=https://<your-backend-host>`
+     - `VITE_WS_URL=wss://<your-backend-host>/ws`
+   - Alternatively, you can enter the backend URL directly in the UI connection prompt or pass `?backend=https://<your-backend-host>`.
+
+---
+
 ## Future Hardware & SITL Integration
 
 Detailed setup instructions, ROS 2 DDS topic schemas, MAVLink telemetry mappings, ESP32 ESP-NOW packet layouts, and Gazebo SITL workflows are documented in [`docs/INTEGRATION_GUIDE.md`](docs/INTEGRATION_GUIDE.md).
