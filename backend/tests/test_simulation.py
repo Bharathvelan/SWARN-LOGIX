@@ -115,3 +115,9 @@ def test_fastapi_controls_and_websocket() -> None:
             assert initial["overview"]["total_agents"] == 3
             ws.send_text("ping")
             assert ws.receive_text() == "pong"
+            ws.send_text('{"action": "pause"}')
+            paused_snap = ws.receive_json()
+            assert paused_snap["overview"]["sim_paused"] is True
+            ws.send_text('{"action": "start"}')
+            started_snap = ws.receive_json()
+            assert started_snap["overview"]["sim_paused"] is False

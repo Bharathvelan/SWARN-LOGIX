@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+import json
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -13,11 +14,13 @@ from .models import (
     SimulateFailureRequest,
     SimulationSnapshot,
     SpeedRequest,
+    TaskPriority,
 )
 from .simulation import SimulationEngine, TICK_INTERVAL_S
 
 
 engine = SimulationEngine()
+_loop_task: asyncio.Task[None] | None = None
 
 
 async def _simulation_loop(sim: SimulationEngine) -> None:
@@ -26,9 +29,17 @@ async def _simulation_loop(sim: SimulationEngine) -> None:
         await sim.step_once()
 
 
+def _ensure_loop_started() -> asyncio.Task[None]:
+    global _loop_task
+    loop = asyncio.get_running_loop()
+    if _loop_task is None or _loop_task.done() or _loop_task.get_loop() is not loop:
+        _loop_task = asyncio.create_task(_simulation_loop(engine))
+    return _loop_task
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    task = asyncio.create_task(_simulation_loop(engine))
+    task = _ensure_loop_started()
     try:
         yield
     finally:
@@ -72,6 +83,7 @@ async def health_check() -> dict:
 
 @app.get("/api/state", response_model=SimulationSnapshot)
 async def get_state() -> SimulationSnapshot:
+    _ensure_loop_started()
     return await engine.get_snapshot()
 
 
@@ -143,9 +155,39 @@ async def get_integration_roadmap() -> dict:
     }
 
 
+async def _dispatch_ws_action(msg: str) -> None:
+    if msg == "ping":
+        return
+    if msg == "snapshot":
+        return
+    try:
+        data = json.loads(msg)
+    except json.JSONDecodeError:
+        return
+    action = data.get("action")
+    if action == "start":
+        await engine.start_simulation()
+    elif action == "pause":
+        await engine.pause_simulation()
+    elif action == "reset":
+        await engine.reset_simulation()
+    elif action == "speed":
+        spd = float(data.get("speed", 1.0))
+        await engine.set_speed(max(0.5, min(4.0, spd)))
+    elif action == "generate":
+        raw_p = data.get("priority")
+        priority = TaskPriority(raw_p) if raw_p else None
+        await engine.generate_new_task(priority=priority)
+    elif action == "failure":
+        await engine.simulate_drone_failure(agent_id=data.get("agent_id"))
+    elif action == "restore":
+        await engine.restore_drone_connection(agent_id=data.get("agent_id"))
+
+
 @app.websocket("/ws")
 async def websocket_telemetry(websocket: WebSocket) -> None:
     await websocket.accept()
+    _ensure_loop_started()
     queue = engine.subscribe()
 
     async def sender_loop() -> None:
@@ -163,6 +205,8 @@ async def websocket_telemetry(websocket: WebSocket) -> None:
             elif msg == "snapshot":
                 snap = await engine.get_snapshot()
                 await websocket.send_json(snap.model_dump())
+            else:
+                await _dispatch_ws_action(msg)
 
     sender_task = asyncio.create_task(sender_loop())
     receiver_task = asyncio.create_task(receiver_loop())

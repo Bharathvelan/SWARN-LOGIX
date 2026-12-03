@@ -40,7 +40,8 @@ class SimulationEngine:
     """
 
     def __init__(self) -> None:
-        self._lock = asyncio.Lock()
+        self._lock: asyncio.Lock | None = None
+        self._lock_loop: asyncio.AbstractEventLoop | None = None
         self.bus = CommunicationBus()
         self.efadto = EFADTOProtocol()
         self.fault_detector = FaultDetector()
@@ -66,6 +67,13 @@ class SimulationEngine:
         self._subscribers: set[asyncio.Queue[dict]] = set()
 
         self._initialize_world(auto_allocate=True)
+
+    def _get_lock(self) -> asyncio.Lock:
+        loop = asyncio.get_running_loop()
+        if self._lock is None or self._lock_loop is not loop:
+            self._lock = asyncio.Lock()
+            self._lock_loop = loop
+        return self._lock
 
     def _initialize_world(self, auto_allocate: bool = True) -> None:
         self.bus.reset()
@@ -209,7 +217,7 @@ class SimulationEngine:
             self.completion_history = self.completion_history[-90:]
 
     async def step_once(self) -> None:
-        async with self._lock:
+        async with self._get_lock():
             if not self.sim_running or self.sim_paused:
                 return
 
@@ -321,7 +329,7 @@ class SimulationEngine:
         await self._broadcast(payload)
 
     async def start_simulation(self) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             self.sim_running = True
             self.sim_paused = False
             self._log(
@@ -335,7 +343,7 @@ class SimulationEngine:
         return snap
 
     async def pause_simulation(self) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             self.sim_paused = True
             self._log(
                 category="SYSTEM",
@@ -348,7 +356,7 @@ class SimulationEngine:
         return snap
 
     async def reset_simulation(self) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             self.sim_running = True
             self.sim_paused = False
             self._initialize_world(auto_allocate=True)
@@ -363,7 +371,7 @@ class SimulationEngine:
         return snap
 
     async def set_speed(self, speed: float) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             self.sim_speed = speed
             self._log(
                 category="SYSTEM",
@@ -376,7 +384,7 @@ class SimulationEngine:
         return snap
 
     async def generate_new_task(self, priority: TaskPriority | None = None) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             task = self.task_factory.create_random_task(priority_override=priority)
             self.tasks.insert(0, task)
             self.tasks_by_id[task.task_id] = task
@@ -402,7 +410,7 @@ class SimulationEngine:
         return snap
 
     async def simulate_drone_failure(self, agent_id: str | None = None) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             candidates = [
                 a
                 for a in self.agents
@@ -438,7 +446,7 @@ class SimulationEngine:
         return snap
 
     async def restore_drone_connection(self, agent_id: str | None = None) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             if agent_id and agent_id in self.agents_by_id:
                 targets = [self.agents_by_id[agent_id]]
             else:
@@ -476,7 +484,7 @@ class SimulationEngine:
         return snap
 
     async def get_snapshot(self) -> SimulationSnapshot:
-        async with self._lock:
+        async with self._get_lock():
             return self._build_snapshot()
 
     def _build_snapshot(self) -> SimulationSnapshot:

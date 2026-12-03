@@ -143,6 +143,17 @@ export function useSwarmTelemetry() {
       setActionBusy(actionName);
       setErrorMsg(null);
       try {
+        // Prefer pinned WebSocket channel when live so stateful cloud instances stay consistent
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsRef.current.send(
+            JSON.stringify({
+              action: actionName,
+              ...(body ?? {}),
+            })
+          );
+          return;
+        }
+
         const res = await fetch(`${apiBase}${path}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
